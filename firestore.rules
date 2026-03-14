@@ -1,0 +1,249 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: users
+    // Fields:
+    //   - name: string (required, 1-100 chars)
+    //   - email: string (required, valid email)
+    //   - role: string (required, 'admin', 'user', 'Patient', or 'HealthWorker')
+    //   - language: string (optional)
+    //   - createdAt: string (optional, ISO date)
+    //
+    // Collection: patients
+    // Fields:
+    //   - id: string (required)
+    //   - name: string (required, 1-100 chars)
+    //   - age: number (required, 0-120)
+    //   - gender: string (required, 'Male', 'Female', 'Other')
+    //   - village: string (required)
+    //   - mobile: string (optional)
+    //   - healthWorkerUid: string (required, matches creator)
+    //   - createdAt: string (required, ISO date)
+    //
+    // Collection: symptomChecks
+    // Fields:
+    //   - id: string (required)
+    //   - patientUid: string (required)
+    //   - healthWorkerUid: string (required)
+    //   - symptoms: list (required, max 50 items)
+    //   - manualInput: string (optional, max 1000 chars)
+    //   - result: map (required)
+    //   - timestamp: string (required, ISO date)
+    //
+    // Collection: remedies
+    // Fields:
+    //   - name: string (required)
+    //   - description: string (required)
+    //   - ingredients: list (optional)
+    //   - instructions: string (optional)
+    //   - category: string (required)
+    //
+    // Collection: guidance
+    // Fields:
+    //   - title: string (required)
+    //   - content: string (required)
+    //   - category: string (required)
+    //   - icon: string (optional)
+    //
+    // Collection: reports
+    // Fields:
+    //   - uid: string (required, matches creator)
+    //   - fileName: string (required)
+    //   - summary: string (required)
+    //   - findings: list (required)
+    //   - recommendation: string (required)
+    //   - timestamp: string (required, ISO date)
+    //   - healthWorkerUid: string (optional)
+    //   - patientUid: string (optional)
+    //
+    // Collection: vaccinations
+    // Fields:
+    //   - patientId: string (required)
+    //   - patientName: string (required)
+    //   - vaccineName: string (required)
+    //   - status: string (required, 'Pending' or 'Completed')
+    //   - dueDate: string (optional)
+    //   - village: string (optional)
+    //   - healthWorkerUid: string (required)
+    //
+    // Collection: campRegistrations
+    // Fields:
+    //   - uid: string (required, matches creator)
+    //   - campId: string (required)
+    //   - campTitle: string (required)
+    //   - name: string (required)
+    //   - age: number (required)
+    //   - mobile: string (optional)
+    //   - village: string (required)
+    //   - timestamp: string (required, ISO date)
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+    
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isDocOwner() {
+      return isAuthenticated() && request.auth.uid == resource.data.userId;
+    }
+
+    function isAdmin() {
+      return isAuthenticated() && 
+        ((exists(/databases/$(database)/documents/users/$(request.auth.uid)) && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin') || 
+         (request.auth.token.email == "payalbagade201@gmail.com" && request.auth.token.email_verified == true));
+    }
+
+    function isValidEmail(email) {
+      return email is string && email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    function isValidDateString(dateStr) {
+      return dateStr is string && dateStr.matches("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}.*Z?$");
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidUser(data) {
+      return data.keys().hasAll(['name', 'email', 'role']) &&
+             data.name is string && data.name.size() > 0 && data.name.size() <= 100 &&
+             isValidEmail(data.email) &&
+             data.role in ['admin', 'user', 'Patient', 'HealthWorker'] &&
+             (!('language' in data) || data.language is string) &&
+             (!('createdAt' in data) || isValidDateString(data.createdAt));
+    }
+
+    function isValidPatient(data) {
+      return data.keys().hasAll(['id', 'name', 'age', 'gender', 'village', 'healthWorkerUid', 'createdAt']) &&
+             data.id is string &&
+             data.name is string && data.name.size() > 0 && data.name.size() <= 100 &&
+             data.age is number && data.age >= 0 && data.age <= 120 &&
+             data.gender in ['Male', 'Female', 'Other'] &&
+             data.village is string &&
+             data.healthWorkerUid == request.auth.uid &&
+             isValidDateString(data.createdAt);
+    }
+
+    function isValidSymptomCheck(data) {
+      return data.keys().hasAll(['id', 'patientUid', 'healthWorkerUid', 'result', 'timestamp']) &&
+             data.id is string &&
+             (data.patientUid == request.auth.uid || data.healthWorkerUid == request.auth.uid) &&
+             data.result is map &&
+             isValidDateString(data.timestamp) &&
+             (!('symptoms' in data) || (data.symptoms is list && data.symptoms.size() <= 50)) &&
+             (!('manualInput' in data) || (data.manualInput is string && data.manualInput.size() <= 1000));
+    }
+
+    function isValidRemedy(data) {
+      return data.keys().hasAll(['name', 'description', 'category']) &&
+             data.name is string && data.description is string && data.category is string;
+    }
+
+    function isValidGuidance(data) {
+      return data.keys().hasAll(['title', 'content', 'category']) &&
+             data.title is string && data.content is string && data.category is string;
+    }
+
+    function isValidReport(data) {
+      return data.keys().hasAll(['uid', 'fileName', 'summary', 'findings', 'recommendation', 'timestamp']) &&
+             data.uid == request.auth.uid &&
+             data.fileName is string &&
+             data.summary is string &&
+             data.findings is list &&
+             data.recommendation is string &&
+             isValidDateString(data.timestamp);
+    }
+
+    function isValidVaccination(data) {
+      return data.keys().hasAll(['patientId', 'patientName', 'vaccineName', 'status', 'healthWorkerUid']) &&
+             data.patientId is string &&
+             data.patientName is string &&
+             data.vaccineName is string &&
+             data.status in ['Pending', 'Completed'] &&
+             data.healthWorkerUid is string;
+    }
+
+    function isValidCampRegistration(data) {
+      return data.keys().hasAll(['uid', 'campId', 'campTitle', 'name', 'age', 'village', 'timestamp']) &&
+             data.uid == request.auth.uid &&
+             data.campId is string &&
+             data.campTitle is string &&
+             data.name is string &&
+             data.age is number &&
+             data.village is string &&
+             isValidDateString(data.timestamp);
+    }
+
+    // ===============================================================
+    // Rules
+    // ===============================================================
+
+    match /users/{userId} {
+      allow read: if isOwner(userId) || isAdmin();
+      allow create: if isOwner(userId) && isValidUser(request.resource.data) && (request.resource.data.role in ['user', 'Patient', 'HealthWorker'] || isAdmin());
+      allow update: if isOwner(userId) && isValidUser(request.resource.data) && (request.resource.data.role == resource.data.role || isAdmin());
+    }
+
+    match /patients/{patientId} {
+      allow read: if isAuthenticated() && (resource.data.healthWorkerUid == request.auth.uid || isAdmin());
+      allow create: if isAuthenticated() && isValidPatient(request.resource.data);
+      allow update: if isAuthenticated() && resource.data.healthWorkerUid == request.auth.uid && isValidPatient(request.resource.data);
+      allow delete: if isAuthenticated() && resource.data.healthWorkerUid == request.auth.uid;
+    }
+
+    match /symptomChecks/{checkId} {
+      allow read: if isAuthenticated() && (resource.data.patientUid == request.auth.uid || resource.data.healthWorkerUid == request.auth.uid || isAdmin());
+      allow create: if isAuthenticated() && isValidSymptomCheck(request.resource.data);
+      allow update: if isAuthenticated() && (resource.data.patientUid == request.auth.uid || resource.data.healthWorkerUid == request.auth.uid) && isValidSymptomCheck(request.resource.data);
+      allow delete: if isAuthenticated() && (resource.data.patientUid == request.auth.uid || resource.data.healthWorkerUid == request.auth.uid);
+    }
+
+    match /reports/{reportId} {
+      allow read: if isAuthenticated() && (resource.data.uid == request.auth.uid || resource.data.healthWorkerUid == request.auth.uid || resource.data.patientUid == request.auth.uid || isAdmin());
+      allow create: if isAuthenticated() && isValidReport(request.resource.data);
+      allow update: if isAuthenticated() && (resource.data.uid == request.auth.uid || resource.data.healthWorkerUid == request.auth.uid) && isValidReport(request.resource.data);
+      allow delete: if isAuthenticated() && (resource.data.uid == request.auth.uid || resource.data.healthWorkerUid == request.auth.uid);
+    }
+
+    match /vaccinations/{vaccinationId} {
+      allow read: if isAuthenticated() && (resource.data.healthWorkerUid == request.auth.uid || resource.data.patientId == request.auth.uid || isAdmin());
+      allow create: if isAuthenticated() && isValidVaccination(request.resource.data);
+      allow update: if isAuthenticated() && (resource.data.healthWorkerUid == request.auth.uid || resource.data.patientId == request.auth.uid) && isValidVaccination(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    match /campRegistrations/{regId} {
+      allow read: if isAuthenticated() && (resource.data.uid == request.auth.uid || isAdmin());
+      allow create: if isAuthenticated() && isValidCampRegistration(request.resource.data);
+      allow delete: if isAuthenticated() && (resource.data.uid == request.auth.uid || isAdmin());
+    }
+
+    match /remedies/{remedyId} {
+      allow read: if isAuthenticated();
+      allow write: if isAdmin() && isValidRemedy(request.resource.data);
+    }
+
+    match /guidance/{guidanceId} {
+      allow read: if isAuthenticated();
+      allow write: if isAdmin() && isValidGuidance(request.resource.data);
+    }
+
+    // Default deny
+    match /{path=**} {
+      allow read, write: if false;
+    }
+  }
+}

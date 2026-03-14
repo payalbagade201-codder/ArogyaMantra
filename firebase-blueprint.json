@@ -1,0 +1,96 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "User profile and settings",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "description": "Full name of the user" },
+        "email": { "type": "string", "format": "email", "description": "Email address" },
+        "role": { "type": "string", "enum": ["admin", "user", "Patient", "HealthWorker"], "description": "User role" },
+        "language": { "type": "string", "description": "Preferred language" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Account creation timestamp" }
+      },
+      "required": ["name", "email", "role"]
+    },
+    "Patient": {
+      "title": "Patient",
+      "description": "Registered patient record",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "description": "Patient name" },
+        "age": { "type": "number", "description": "Patient age" },
+        "gender": { "type": "string", "enum": ["Male", "Female", "Other"], "description": "Patient gender" },
+        "location": { "type": "string", "description": "Patient location/village" },
+        "healthHistory": { "type": "string", "description": "Brief health history" },
+        "userId": { "type": "string", "description": "ID of the user who registered this patient" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Registration timestamp" }
+      },
+      "required": ["name", "age", "gender", "userId"]
+    },
+    "SymptomCheck": {
+      "title": "SymptomCheck",
+      "description": "Record of a symptom analysis",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "ID of the user who performed the check" },
+        "patientId": { "type": "string", "description": "ID of the patient (optional if self)" },
+        "symptoms": { "type": "array", "items": { "type": "string" }, "description": "Selected symptoms" },
+        "manualInput": { "type": "string", "description": "Voice/text description" },
+        "result": { "type": "object", "description": "Analysis result from AI" },
+        "urgency": { "type": "string", "description": "Urgency level" },
+        "timestamp": { "type": "string", "format": "date-time", "description": "Time of analysis" }
+      },
+      "required": ["userId", "result", "timestamp"]
+    },
+    "Remedy": {
+      "title": "Remedy",
+      "description": "Ayurvedic remedy information",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "description": "Remedy name" },
+        "description": { "type": "string", "description": "General description" },
+        "ingredients": { "type": "array", "items": { "type": "string" }, "description": "List of ingredients" },
+        "instructions": { "type": "string", "description": "Preparation instructions" },
+        "category": { "type": "string", "description": "Health category" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Creation timestamp" }
+      },
+      "required": ["name", "description", "category"]
+    },
+    "Guidance": {
+      "title": "Guidance",
+      "description": "Health guidance and tips",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "description": "Guidance title" },
+        "content": { "type": "string", "description": "Detailed content" },
+        "category": { "type": "string", "description": "Guidance category" },
+        "icon": { "type": "string", "description": "Icon name" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Creation timestamp" }
+      },
+      "required": ["title", "content", "category"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "User",
+      "description": "User profiles"
+    },
+    "/patients/{patientId}": {
+      "schema": "Patient",
+      "description": "Patient records"
+    },
+    "/symptomChecks/{checkId}": {
+      "schema": "SymptomCheck",
+      "description": "History of symptom checks"
+    },
+    "/remedies/{remedyId}": {
+      "schema": "Remedy",
+      "description": "Global remedies database"
+    },
+    "/guidance/{guidanceId}": {
+      "schema": "Guidance",
+      "description": "Global health guidance database"
+    }
+  }
+}

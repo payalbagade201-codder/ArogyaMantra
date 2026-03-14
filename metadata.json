@@ -1,0 +1,9 @@
+{
+  "name": "ArogyaMantra",
+  "description": "A comprehensive healthcare platform for rural communities providing symptom checking, Ayurvedic remedies, and health tracking.",
+  "requestFramePermissions": [
+    "geolocation",
+    "microphone",
+    "camera"
+  ]
+}
